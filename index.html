@@ -82,6 +82,7 @@
             background: #f0f2ea;
             padding: 8px 16px;
             border-radius: 48px;
+            flex-wrap: wrap;
         }
 
         .radio-group label, .photo-select-group label {
@@ -253,7 +254,7 @@
         <div class="option-group">
             <label>📷 Tipo de montagem</label>
             <div class="radio-group" id="layoutTypeGroup">
-                <label><input type="radio" name="layout" value="standard" checked> Padrão (4 ou 8 cópias da mesma foto)</label>
+                <label><input type="radio" name="layout" value="standard" checked> Padrão (2, 4 ou 8 cópias da mesma foto)</label>
                 <label><input type="radio" name="layout" value="dupla"> 4 fotos (2 pessoas, 2 de cada)</label>
             </div>
         </div>
@@ -261,7 +262,8 @@
         <div class="option-group" id="qtyGroup">
             <label>🔢 Quantidade de cópias (modo padrão)</label>
             <div class="radio-group">
-                <label><input type="radio" name="photoCount" value="4" checked> 4 cópias da foto</label>
+                <label><input type="radio" name="photoCount" value="2" checked> 2 cópias da foto</label>
+                <label><input type="radio" name="photoCount" value="4"> 4 cópias da foto</label>
                 <label><input type="radio" name="photoCount" value="8"> 8 cópias da foto <span style="font-size:0.7rem;">(🔄 giradas 90°)</span></label>
             </div>
         </div>
@@ -286,7 +288,7 @@
                 <span id="selectedPhotoName" style="font-size: 0.85rem; color: #4a5a3a;">Nenhuma foto selecionada</span>
             </div>
             <div class="duplicate-info">
-                🔄 A foto será automaticamente duplicada em 4 ou 8 cópias na folha
+                🔄 A foto será automaticamente duplicada em 2, 4 ou 8 cópias na folha
             </div>
         </div>
         <div id="rotateWarning" style="font-size:0.7rem; color:#a0722a; margin-top:8px; text-align:center; display:none;">
@@ -302,11 +304,12 @@
             <button class="btn" id="renderBtn">🔄 Atualizar visualização</button>
             <button class="btn btn-save" id="saveJpgBtn">💾 Salvar como JPG (impressão)</button>
         </div>
-        <div class="status" id="statusMsg">✅ Pronto! Selecione uma foto e escolha 4 ou 8 cópias.</div>
+        <div class="status" id="statusMsg">✅ Pronto! Selecione uma foto e escolha 2, 4 ou 8 cópias.</div>
         <div class="info-tip">
             ⚡ Dimensões reais para impressão: folha 10x15 cm (1181x1772 px @ 300 DPI) • Foto 3x4 (354x472 px)<br>
             🖼️ Visualização reduzida na tela - ao salvar, a imagem mantém a resolução original de impressão.<br>
-            🔄 Modo 8 cópias: imagens giradas 90 graus para facilitar o corte (layout otimizado).
+            🔄 Modo 8 cópias: imagens giradas 90 graus para facilitar o corte (layout otimizado).<br>
+            📸 Modo 2 cópias: fotos posicionadas na mesma posição das 2 fotos de cima do layout 4 fotos.
         </div>
     </div>
 </div>
@@ -347,8 +350,27 @@
                 return positions;
             }
             
-            // Modo padrão: 4 ou 8 cópias da mesma foto
-            if(photoCount === 4) {
+            // Modo padrão: 2, 4 ou 8 cópias da mesma foto
+            if(photoCount === 2) {
+                // 2 fotos na mesma posição das 2 de cima do layout 4 fotos
+                // Ou seja, grid 2 colunas x 1 linha (apenas a linha de cima)
+                const cols = 2;
+                const rows = 1;
+                // Usamos a mesma margem e posicionamento do layout 4 fotos
+                const marginX = (FOLHA_W_PX - (cols * FOTO_W_PX)) / (cols + 1);
+                // Para a posição Y, usamos a mesma posição da linha de cima do layout 4 fotos
+                // No layout 4 fotos: marginY = (FOLHA_H_PX - (2 * FOTO_H_PX)) / (2 + 1)
+                // A posição Y da linha de cima é: marginY + 0 * (FOTO_H_PX + marginY) = marginY
+                const marginY = (FOLHA_H_PX - (2 * FOTO_H_PX)) / (2 + 1);
+                let positions = [];
+                for(let col = 0; col < cols; col++) {
+                    const x = marginX + col * (FOTO_W_PX + marginX);
+                    const y = marginY; // mesma posição da linha de cima
+                    positions.push({ x, y, w: FOTO_W_PX, h: FOTO_H_PX, tipo: 'standard', row: 0, col });
+                }
+                return positions;
+            }
+            else if(photoCount === 4) {
                 const cols = 2;
                 const rows = 2;
                 const marginX = (FOLHA_W_PX - (cols * FOTO_W_PX)) / (cols + 1);
@@ -364,13 +386,10 @@
                 return positions;
             } 
             else if(photoCount === 8) {
-                // Para 8 fotos com rotação de 90 graus, a foto ocupará altura = largura original e largura = altura original
-                // Ou seja, a foto rotacionada terá largura = FOTO_H_PX e altura = FOTO_W_PX
-                // Precisamos calcular posições para quadros rotacionados
+                // Para 8 fotos com rotação de 90 graus
                 const rotatedW = FOTO_H_PX;  // 472
                 const rotatedH = FOTO_W_PX;  // 354
                 
-                // Distribuir 8 fotos rotacionadas em grid 2 colunas x 4 linhas
                 const cols = 2;
                 const rows = 4;
                 const marginX = (FOLHA_W_PX - (cols * rotatedW)) / (cols + 1);
@@ -386,7 +405,7 @@
                             h: rotatedH, 
                             tipo: 'standard', 
                             row, col,
-                            rotated: true  // flag para indicar que deve girar 90°
+                            rotated: true
                         });
                     }
                 }
@@ -397,15 +416,9 @@
         
         // Função para desenhar imagem com rotação de 90 graus
         function drawImageRotated90(ctx, img, x, y, w, h) {
-            // w e h são as dimensões do retângulo destino APÓS a rotação
-            // Como a imagem será girada 90°, a largura original vira altura e vice-versa
             ctx.save();
-            // Transladar para o centro do retângulo
             ctx.translate(x + w/2, y + h/2);
-            // Rotacionar 90 graus (em radianos)
             ctx.rotate(90 * Math.PI / 180);
-            // Desenhar a imagem com as dimensões trocadas (original largura vira altura)
-            // Após rotação, o espaço ocupado deve corresponder a (h, w)
             ctx.drawImage(img, -h/2, -w/2, h, w);
             ctx.restore();
         }
@@ -435,7 +448,7 @@
         const rotateWarningDiv = document.getElementById('rotateWarning');
         
         // Armazenar imagens
-        let loadedImgStandard = null;      // foto única para modo padrão
+        let loadedImgStandard = null;
         let loadedImgA = null;
         let loadedImgB = null;
         
@@ -465,7 +478,6 @@
             qtyGroupDiv.style.display = isDupla ? 'none' : 'flex';
             standardUploadArea.style.display = isDupla ? 'none' : 'block';
             
-            // Aviso de rotação no modo 8 cópias
             if(!isDupla && qty === 8) {
                 rotateWarningDiv.style.display = 'block';
             } else {
@@ -481,7 +493,8 @@
                 if(loadedImgStandard) {
                     const qtyVal = parseInt(document.querySelector('input[name="photoCount"]:checked').value);
                     const rotateText = (qtyVal === 8) ? ' (giradas 90 graus)' : '';
-                    statusSpan.innerText = `✅ Modo padrão: ${qtyVal} cópias da mesma foto${rotateText}. Foto: ${selectedPhotoNameSpan.innerText}`;
+                    const positionText = (qtyVal === 2) ? ' (posição das 2 fotos de cima)' : '';
+                    statusSpan.innerText = `✅ Modo padrão: ${qtyVal} cópias da mesma foto${rotateText}${positionText}. Foto: ${selectedPhotoNameSpan.innerText}`;
                 } else {
                     statusSpan.innerText = `✅ Modo padrão: selecione uma foto para gerar cópias`;
                 }
@@ -542,16 +555,14 @@
                 for(let pos of positions) {
                     let img = (pos.tipo === 'A') ? loadedImgA : loadedImgB;
                     if(img) {
-                        // Modo dupla sem rotação (mantém original) - SEM LINHAS
                         drawImageNormal(ctx, img, pos.x, pos.y, pos.w, pos.h);
-                        // LINHAS REMOVIDAS - sem strokeRect
                     }
                 }
                 statusSpan.innerText = `✅ Visualização gerada! Layout: Pessoa A (2 fotos em cima) | Pessoa B (2 fotos embaixo) - Folha 10x15 cm`;
                 return true;
             } 
             else {
-                // Modo padrão - duplicar a mesma foto
+                // Modo padrão
                 const qty = parseInt(document.querySelector('input[name="photoCount"]:checked').value);
                 if(!loadedImgStandard) {
                     statusSpan.innerText = '⚠️ Selecione uma foto primeiro no modo padrão.';
@@ -577,27 +588,24 @@
                 ctx.fillStyle = '#FFFFFF';
                 ctx.fillRect(0, 0, canvas.width, canvas.height);
                 
-                // Determinar se deve aplicar rotação de 90 graus (apenas para 8 cópias)
                 const shouldRotate = (qty === 8);
                 
-                // Desenhar todas as cópias da mesma foto - SEM LINHAS
                 for(let pos of positions) {
                     if(shouldRotate && pos.rotated) {
-                        // Aplica rotação de 90 graus
                         drawImageRotated90(ctx, loadedImgStandard, pos.x, pos.y, pos.w, pos.h);
                     } else {
                         drawImageNormal(ctx, loadedImgStandard, pos.x, pos.y, pos.w, pos.h);
                     }
-                    // LINHAS REMOVIDAS - sem strokeRect
                 }
                 
                 const rotateMsg = shouldRotate ? "giradas 90 graus " : "";
-                statusSpan.innerText = `✅ ${qty} cópias da mesma foto ${rotateMsg}dispostas uniformemente. Tamanho real: 10x15 cm (300 DPI)`;
+                const posMsg = (qty === 2) ? "na posição das 2 fotos de cima " : "";
+                statusSpan.innerText = `✅ ${qty} cópias da mesma foto ${rotateMsg}${posMsg}dispostas uniformemente. Tamanho real: 10x15 cm (300 DPI)`;
                 return true;
             }
         }
         
-        // Salvar como JPG com alta qualidade e resolução original
+        // Salvar como JPG
         function salvarComoJPG() {
             if(!canvas.width || canvas.width < 100) {
                 statusSpan.innerText = '❌ Primeiro gere a visualização clicando em "Atualizar visualização".';
@@ -628,7 +636,7 @@
             }
         }
         
-        // Eventos de mudança de layout/quantidade
+        // Eventos
         function bindEvents() {
             layoutRadios.forEach(radio => radio.addEventListener('change', () => {
                 updateUIMode();
@@ -638,11 +646,12 @@
             qtyRadios.forEach(radio => radio.addEventListener('change', () => {
                 const selectedLayout = document.querySelector('input[name="layout"]:checked').value;
                 if(selectedLayout === 'standard') {
-                    updateUIMode(); // atualiza aviso de rotação
+                    updateUIMode();
                     renderFolha().catch(e => console.warn(e));
                     const qty = radio.value;
                     const rotateText = (qty === '8') ? ' giradas 90 graus' : '';
-                    statusSpan.innerText = loadedImgStandard ? `🔄 Quantidade alterada para ${qty} cópias${rotateText}.` : `Selecione uma foto para gerar ${qty} cópias.`;
+                    const posText = (qty === '2') ? ' na posição das 2 fotos de cima' : '';
+                    statusSpan.innerText = loadedImgStandard ? `🔄 Quantidade alterada para ${qty} cópias${rotateText}${posText}.` : `Selecione uma foto para gerar ${qty} cópias.`;
                 }
             }));
             
@@ -678,7 +687,7 @@
             updateUIMode();
             bindEvents();
             
-            statusSpan.innerText = '📌 Selecione uma foto (3x4) e escolha 4 ou 8 cópias. No modo 8, as fotos serão giradas 90 graus.';
+            statusSpan.innerText = '📌 Selecione uma foto (3x4) e escolha 2, 4 ou 8 cópias.';
         }
         
         init();
