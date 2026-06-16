@@ -255,7 +255,7 @@
             <label>📷 Tipo de montagem</label>
             <div class="radio-group" id="layoutTypeGroup">
                 <label><input type="radio" name="layout" value="standard" checked> Padrão (2, 4 ou 8 cópias da mesma foto)</label>
-                <label><input type="radio" name="layout" value="dupla"> 4 fotos (2 pessoas, 2 de cada)</label>
+                <label><input type="radio" name="layout" value="dupla"> Dupla (4 ou 8 fotos, 2 pessoas)</label>
             </div>
         </div>
 
@@ -269,12 +269,20 @@
         </div>
 
         <div class="option-group" id="duplaGroup" style="display: none;">
-            <label>👥 Duas pessoas (2 fotos de cada)</label>
-            <div class="photo-select-group">
+            <label>👥 Duas pessoas (2 ou 4 fotos de cada)</label>
+            <div class="radio-group" style="background:transparent; padding:0; gap:10px; flex-wrap:wrap;">
+                <label style="background:#f0f2ea; padding:4px 14px; border-radius:30px;">
+                    <input type="radio" name="duplaCount" value="4" checked> 4 fotos (2 de cada)
+                </label>
+                <label style="background:#f0f2ea; padding:4px 14px; border-radius:30px;">
+                    <input type="radio" name="duplaCount" value="8"> 8 fotos (4 de cada) <span style="font-size:0.7rem;">(🔄 lado a lado)</span>
+                </label>
+            </div>
+            <div class="photo-select-group" style="margin-top:6px;">
                 <label>📌 Pessoa A: <input type="file" id="pessoaAFile" accept="image/jpeg,image/png,image/jpg"></label>
                 <label>📌 Pessoa B: <input type="file" id="pessoaBFile" accept="image/jpeg,image/png,image/jpg"></label>
             </div>
-            <div class="rotate-info" style="margin-top:8px;">📐 Layout: A | A (em cima) &nbsp;&nbsp; B | B (embaixo)</div>
+            <div class="rotate-info" style="margin-top:8px;" id="duplaLayoutInfo">📐 Layout: A | A (em cima) &nbsp;&nbsp; B | B (embaixo)</div>
         </div>
     </div>
 
@@ -331,42 +339,69 @@
         const FOTO_H_PX = Math.round(FOTO_H_CM * CM_TO_PX);    // 472
         
         // Função que calcula as posições para distribuição uniforme
-        function getPhotoPositions(photoCount, layoutType = 'standard') {
+        function getPhotoPositions(photoCount, layoutType = 'standard', duplaCount = 4) {
             if(layoutType === 'dupla') {
-                // Layout especial: A | A em cima, B | B embaixo
-                const cols = 2;
-                const rows = 2;
-                const marginX = (FOLHA_W_PX - (cols * FOTO_W_PX)) / (cols + 1);
-                const marginY = (FOLHA_H_PX - (rows * FOTO_H_PX)) / (rows + 1);
-                let positions = [];
-                for(let row = 0; row < rows; row++) {
-                    for(let col = 0; col < cols; col++) {
-                        const x = marginX + col * (FOTO_W_PX + marginX);
-                        const y = marginY + row * (FOTO_H_PX + marginY);
-                        const pessoaTipo = (row === 0) ? 'A' : 'B';
-                        positions.push({ x, y, w: FOTO_W_PX, h: FOTO_H_PX, tipo: pessoaTipo, row, col });
+                if(duplaCount === 4) {
+                    // Layout: A | A em cima, B | B embaixo (2x2)
+                    const cols = 2;
+                    const rows = 2;
+                    const marginX = (FOLHA_W_PX - (cols * FOTO_W_PX)) / (cols + 1);
+                    const marginY = (FOLHA_H_PX - (rows * FOTO_H_PX)) / (rows + 1);
+                    let positions = [];
+                    for(let row = 0; row < rows; row++) {
+                        for(let col = 0; col < cols; col++) {
+                            const x = marginX + col * (FOTO_W_PX + marginX);
+                            const y = marginY + row * (FOTO_H_PX + marginY);
+                            const pessoaTipo = (row === 0) ? 'A' : 'B';
+                            positions.push({ x, y, w: FOTO_W_PX, h: FOTO_H_PX, tipo: pessoaTipo, row, col, rotated: false });
+                        }
                     }
+                    return positions;
+                } else if(duplaCount === 8) {
+                    // 8 fotos: 4 de cada pessoa, lado a lado (pessoa A esquerda, pessoa B direita)
+                    // Cada pessoa ocupa uma coluna inteira com 4 fotos
+                    // Usando rotação de 90 graus igual ao modo individual
+                    const rotatedW = FOTO_H_PX;  // 472
+                    const rotatedH = FOTO_W_PX;  // 354
+                    
+                    // 2 colunas (A e B) x 4 linhas
+                    const cols = 2;
+                    const rows = 4;
+                    const marginX = (FOLHA_W_PX - (cols * rotatedW)) / (cols + 1);
+                    const marginY = (FOLHA_H_PX - (rows * rotatedH)) / (rows + 1);
+                    let positions = [];
+                    for(let row = 0; row < rows; row++) {
+                        for(let col = 0; col < cols; col++) {
+                            const x = marginX + col * (rotatedW + marginX);
+                            const y = marginY + row * (rotatedH + marginY);
+                            // Pessoa A = coluna 0 (esquerda), Pessoa B = coluna 1 (direita)
+                            const pessoaTipo = (col === 0) ? 'A' : 'B';
+                            positions.push({ 
+                                x, y, 
+                                w: rotatedW, 
+                                h: rotatedH, 
+                                tipo: pessoaTipo, 
+                                row, col,
+                                rotated: true
+                            });
+                        }
+                    }
+                    return positions;
                 }
-                return positions;
             }
             
             // Modo padrão: 2, 4 ou 8 cópias da mesma foto
             if(photoCount === 2) {
                 // 2 fotos na mesma posição das 2 de cima do layout 4 fotos
-                // Ou seja, grid 2 colunas x 1 linha (apenas a linha de cima)
                 const cols = 2;
                 const rows = 1;
-                // Usamos a mesma margem e posicionamento do layout 4 fotos
                 const marginX = (FOLHA_W_PX - (cols * FOTO_W_PX)) / (cols + 1);
-                // Para a posição Y, usamos a mesma posição da linha de cima do layout 4 fotos
-                // No layout 4 fotos: marginY = (FOLHA_H_PX - (2 * FOTO_H_PX)) / (2 + 1)
-                // A posição Y da linha de cima é: marginY + 0 * (FOTO_H_PX + marginY) = marginY
                 const marginY = (FOLHA_H_PX - (2 * FOTO_H_PX)) / (2 + 1);
                 let positions = [];
                 for(let col = 0; col < cols; col++) {
                     const x = marginX + col * (FOTO_W_PX + marginX);
-                    const y = marginY; // mesma posição da linha de cima
-                    positions.push({ x, y, w: FOTO_W_PX, h: FOTO_H_PX, tipo: 'standard', row: 0, col });
+                    const y = marginY;
+                    positions.push({ x, y, w: FOTO_W_PX, h: FOTO_H_PX, tipo: 'standard', row: 0, col, rotated: false });
                 }
                 return positions;
             }
@@ -380,7 +415,7 @@
                     for(let col = 0; col < cols; col++) {
                         const x = marginX + col * (FOTO_W_PX + marginX);
                         const y = marginY + row * (FOTO_H_PX + marginY);
-                        positions.push({ x, y, w: FOTO_W_PX, h: FOTO_H_PX, tipo: 'standard', row, col });
+                        positions.push({ x, y, w: FOTO_W_PX, h: FOTO_H_PX, tipo: 'standard', row, col, rotated: false });
                     }
                 }
                 return positions;
@@ -435,6 +470,7 @@
         // Elementos de UI
         const layoutRadios = document.querySelectorAll('input[name="layout"]');
         const qtyRadios = document.querySelectorAll('input[name="photoCount"]');
+        const duplaCountRadios = document.querySelectorAll('input[name="duplaCount"]');
         const duplaGroupDiv = document.getElementById('duplaGroup');
         const qtyGroupDiv = document.getElementById('qtyGroup');
         const standardUploadArea = document.getElementById('standardUploadArea');
@@ -446,6 +482,7 @@
         const saveBtn = document.getElementById('saveJpgBtn');
         const statusSpan = document.getElementById('statusMsg');
         const rotateWarningDiv = document.getElementById('rotateWarning');
+        const duplaLayoutInfo = document.getElementById('duplaLayoutInfo');
         
         // Armazenar imagens
         let loadedImgStandard = null;
@@ -473,11 +510,22 @@
             const selectedLayout = document.querySelector('input[name="layout"]:checked').value;
             const isDupla = (selectedLayout === 'dupla');
             const qty = parseInt(document.querySelector('input[name="photoCount"]:checked').value);
+            const duplaQty = parseInt(document.querySelector('input[name="duplaCount"]:checked').value);
             
             duplaGroupDiv.style.display = isDupla ? 'flex' : 'none';
             qtyGroupDiv.style.display = isDupla ? 'none' : 'flex';
             standardUploadArea.style.display = isDupla ? 'none' : 'block';
             
+            // Atualizar informação do layout dupla
+            if(isDupla) {
+                if(duplaQty === 4) {
+                    duplaLayoutInfo.innerText = '📐 Layout: A | A (em cima) &nbsp;&nbsp; B | B (embaixo)';
+                } else {
+                    duplaLayoutInfo.innerText = '📐 Layout: 4 fotos A (lado esquerdo) &nbsp;&nbsp; 4 fotos B (lado direito) - 🔄 giradas 90°';
+                }
+            }
+            
+            // Aviso de rotação
             if(!isDupla && qty === 8) {
                 rotateWarningDiv.style.display = 'block';
             } else {
@@ -485,7 +533,8 @@
             }
             
             if(isDupla) {
-                statusSpan.innerText = '📸 Modo dupla: selecione as duas fotos (Pessoa A e Pessoa B) - Layout: A|A em cima, B|B embaixo';
+                const qtyText = duplaQty === 4 ? '4 fotos (2 de cada)' : '8 fotos (4 de cada)';
+                statusSpan.innerText = `📸 Modo dupla: ${qtyText} - selecione as duas fotos (Pessoa A e Pessoa B)`;
                 if(pessoaAInput.files.length || pessoaBInput.files.length) {
                     loadDuplaImagesAsync().then(() => renderFolha()).catch(e => console.warn);
                 }
@@ -546,7 +595,10 @@
                     statusSpan.innerText = '⚠️ Para modo dupla, selecione as duas fotos (Pessoa A e Pessoa B).';
                     return false;
                 }
-                const positions = getPhotoPositions(4, 'dupla');
+                const duplaQty = parseInt(document.querySelector('input[name="duplaCount"]:checked').value);
+                const totalFotos = duplaQty; // 4 ou 8
+                const positions = getPhotoPositions(totalFotos, 'dupla', duplaQty);
+                
                 canvas.width = FOLHA_W_PX;
                 canvas.height = FOLHA_H_PX;
                 ctx.fillStyle = '#FFFFFF';
@@ -555,10 +607,18 @@
                 for(let pos of positions) {
                     let img = (pos.tipo === 'A') ? loadedImgA : loadedImgB;
                     if(img) {
-                        drawImageNormal(ctx, img, pos.x, pos.y, pos.w, pos.h);
+                        if(pos.rotated) {
+                            drawImageRotated90(ctx, img, pos.x, pos.y, pos.w, pos.h);
+                        } else {
+                            drawImageNormal(ctx, img, pos.x, pos.y, pos.w, pos.h);
+                        }
                     }
                 }
-                statusSpan.innerText = `✅ Visualização gerada! Layout: Pessoa A (2 fotos em cima) | Pessoa B (2 fotos embaixo) - Folha 10x15 cm`;
+                
+                const qtyText = duplaQty === 4 ? '4 fotos (2 de cada)' : '8 fotos (4 de cada)';
+                const layoutText = duplaQty === 4 ? 'A|A em cima, B|B embaixo' : 'A lado esquerdo, B lado direito';
+                const rotateText = duplaQty === 8 ? ' - giradas 90°' : '';
+                statusSpan.innerText = `✅ Visualização gerada! ${qtyText}${rotateText} - Layout: ${layoutText} - Folha 10x15 cm`;
                 return true;
             } 
             else {
@@ -652,6 +712,14 @@
                     const rotateText = (qty === '8') ? ' giradas 90 graus' : '';
                     const posText = (qty === '2') ? ' na posição das 2 fotos de cima' : '';
                     statusSpan.innerText = loadedImgStandard ? `🔄 Quantidade alterada para ${qty} cópias${rotateText}${posText}.` : `Selecione uma foto para gerar ${qty} cópias.`;
+                }
+            }));
+            
+            duplaCountRadios.forEach(radio => radio.addEventListener('change', () => {
+                const selectedLayout = document.querySelector('input[name="layout"]:checked').value;
+                if(selectedLayout === 'dupla') {
+                    updateUIMode();
+                    renderFolha().catch(e => console.warn(e));
                 }
             }));
             
